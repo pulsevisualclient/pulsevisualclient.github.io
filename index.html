@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PulseVisual — Визуальный клиент для Minecraft (кряк)</title>
+<meta name="description" content="PulseVisual — мощный визуальный клиент для Minecraft: Java Edition. Полностью бесплатная версия с открытыми возможностями. Кастомизация HUD, визуалы и удобства.">
+<style>
+  /* ============ Базовый сброс и переменные ============ */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg-0: #0B0913;
+    --bg-1: #100D1A;
+    --bg-2: #16121F;
+    --panel: rgba(28, 25, 38, 0.72);
+    --panel-2: rgba(34, 31, 46, 0.8);
+    --border: rgba(124, 92, 255, 0.18);
+    --border-soft: rgba(255, 255, 255, 0.06);
+    --accent: #7C5CFF;
+    --accent-2: #8B7CFF;
+    --lavender: #B9A8FF;
+    --lavender-soft: #C4B5FD;
+    --white: #FFFFFF;
+    --text: #EDEAF4;
+    --muted: #9A96A6;
+    --muted-2: #6E6B78;
+    --green: #2EA043;
+    --red: #E5484D;
+    --amber: #F0A02C;
+    --radius: 16px;
+    --radius-lg: 24px;
+    --shadow-glow: 0 0 60px rgba(124, 92, 255, 0.35);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg-0);
+    color: var(--text);
+    line-height: 1.5;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    position: relative;
+    min-height: 100vh;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% 0%, rgba(124, 92, 255, 0.25), transparent 60%),
+      radial-gradient(ellipse 60% 50% at 80% 20%, rgba(185, 168, 255, 0.12), transparent 55%),
+      radial-gradient(ellipse 70% 50% at 15% 60%, rgba(124, 92, 255, 0.15), transparent 60%),
+      linear-gradient(180deg, var(--bg-0), var(--bg-1));
+    z-index: -2;
+    pointer-events: none;
+  }
+
+  /* ============ Анимированные плавающие кристаллы ============ */
+  .crystals {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .crystal {
+    position: absolute;
+    width: 70px;
+    height: 70px;
+    background: linear-gradient(135deg, var(--accent), var(--lavender));
+    clip-path: polygon(50% 0%, 100% 35%, 80% 100%, 20% 100%, 0% 35%);
+    opacity: 0.18;
+    filter: blur(2px);
+    animation: floatY 14s var(--ease) infinite, spin 28s linear infinite;
+    will-change: transform;
+  }
+  .crystal.c2 { width: 40px; height: 40px; opacity: 0.25; animation-duration: 18s, 22s; }
+  .crystal.c3 { width: 95px; height: 95px; opacity: 0.12; animation-duration: 22s, 36s; }
+  .crystal.c4 { width: 30px; height: 30px; opacity: 0.32; animation-duration: 12s, 18s; }
+  @keyframes floatY {
+    0%, 100% { transform: translateY(0) translateX(0); }
+    50% { transform: translateY(-40px) translateX(20px); }
+  }
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  /* Мелкая зернистость-шум */
+  .noise {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    opacity: 0.04;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* ============ Контейнер ============ */
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+
+  /* ============ Навигация ============ */
+  .nav {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    z-index: 100;
+    width: calc(100% - 32px); max-width: 1180px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px 12px 20px;
+    background: rgba(20, 17, 28, 0.7);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255,255,255,0.04);
+    transition: background .35s var(--ease), border-color .35s var(--ease);
+  }
+  .nav.scrolled { background: rgba(15, 12, 22, 0.88); border-color: rgba(124,92,255,0.3); }
+  .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--white); font-weight: 700; font-size: 18px; letter-spacing: -0.02em; }
+  .logo-icon { width: 30px; height: 30px; display: grid; place-items: center; }
+  .logo-icon svg { width: 100%; height: 100%; }
+  .logo .pulse-text { background: linear-gradient(120deg, #fff, var(--lavender)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  .nav-menu { display: flex; align-items: center; gap: 4px; list-style: none; }
+  .nav-menu a {
+    display: flex; align-items: center; gap: 7px;
+    padding: 8px 13px; border-radius: 999px;
+    color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 500;
+    transition: color .25s, background .25s;
+  }
+  .nav-menu a svg { width: 15px; height: 15px; opacity: 0.8; }
+  .nav-menu a:hover { color: var(--text); background: rgba(124,92,255,0.08); }
+  .nav-menu a:hover svg { opacity: 1; }
+
+  .nav-cta {
+    display: flex; align-items: center; gap: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff; text-decoration: none; font-weight: 600; font-size: 14px;
+    padding: 9px 18px; border-radius: 999px;
+    box-shadow: 0 6px 20px rgba(124,92,255,0.4);
+    transition: transform .25s var(--ease), box-shadow .25s;
+  }
+  .nav-cta:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(124,92,255,0.55); }
+  .nav-cta .dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px #fff; animation: pulse 2s infinite; }
+
+  .burger { display: none; background: none; border: 0; cursor: pointer; padding: 8px; }
+  .burger span { display: block; width: 22px; height: 2px; background: var(--text); border-radius: 2px; transition: .3s; }
+  .burger span + span { margin-top: 5px; }
+
+  /* ============ Hero ============ */
+  .hero {
+    padding: 180px 0 40px;
+    text-align: center;
+    position: relative;
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 14px; border-radius: 999px;
+    background: rgba(124, 92, 255, 0.12);
+    border: 1px solid rgba(124, 92, 255, 0.3);
+    color: var(--lavender); font-size: 13px; font-weight: 500;
+    backdrop-filter: blur(8px);
+    margin-bottom: 28px;
+    opacity: 0; transform: translateY(20px);
+    animation: fadeUp .8s var(--ease) .1s forwards;
+  }
+  .badge .pulse-mini { width: 14px; height: 14px; }
+  .badge .pulse-mini path { stroke: var(--accent); }
+  .badge .free-tag {
+    background: linear-gradient(135deg, #2EA043, #46C45E);
+    color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    font-weight: 700; letter-spacing: 0.04em;
+  }
+
+  h1.hero-title {
+    font-size: clamp(2.4rem, 7vw, 4.4rem);
+    font-weight: 800; line-height: 1.05; letter-spacing: -0.03em;
+    color: var(--white);
+    margin-bottom: 22px;
+    opacity: 0; transform: translateY(24px);
+    animation: fadeUp .9s var(--ease) .2s forwards;
+  }
+  h1.hero-title .grad {
+    background: linear-gradient(120deg, var(--accent-2), var(--lavender), var(--accent));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    background-size: 200% auto;
+    animation: shimmer 6s linear infinite;
+  }
+  h1.hero-title .cracked {
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  h1.hero-title .cracked .crack-tag {
+    font-size: 0.32em; background: linear-gradient(135deg, #2EA043, #46C45E);
+    color: #fff; padding: 3px 10px; border-radius: 999px; font-weight: 700;
+    transform: rotate(-4deg); box-shadow: 0 4px 14px rgba(46,160,67,0.5);
+    align-self: center;
+  }
+  .hero-sub {
+    max-width: 620px; margin: 0 auto 20px;
+    color: var(--muted); font-size: clamp(1rem, 2vw, 1.15rem);
+    opacity: 0; transform: translateY(20px);
+    animation: fadeUp .9s var(--ease) .35s forwards;
+  }
+  .hero-compat {
+    display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+    color: var(--lavender-soft); font-size: 14px;
+    padding: 9px 18px; border-radius: 999px;
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border-soft);
+    margin-bottom: 36px;
+    opacity: 0; transform: translateY(20px);
+    animation: fadeUp .9s var(--ease) .5s forwards;
+  }
+  .hero-compat .dot-sep { opacity: 0.4; }
+
+  .hero-actions {
+    display: flex; gap: 14px; justify-content: center; flex-wrap: wrap;
+    opacity: 0; transform: translateY(20px);
+    animation: fadeUp .9s var(--ease) .65s forwards;
+  }
+  .btn {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 14px 26px; border-radius: 12px;
+    font-size: 15px; font-weight: 600; text-decoration: none;
+    cursor: pointer; border: none;
+    transition: transform .25s var(--ease), box-shadow .25s, background .25s;
+    white-space: nowrap;
+  }
+  .btn svg { width: 18px; height: 18px; }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+    box-shadow: 0 10px 30px rgba(124,92,255,0.45);
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(124,92,255,0.6); }
+  .btn-secondary {
+    background: rgba(255,255,255,0.04);
+    color: var(--text);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+  }
+  .btn-secondary:hover { transform: translateY(-2px); border-color: rgba(124,92,255,0.4); background: rgba(124,92,255,0.08); }
+
+  @keyframes fadeUp { to { opacity: 1; transform: translateY(0); } }
+  @keyframes shimmer { to { background-position: 200% center; } }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.4); opacity: 0.6; }
+  }
+
+  /* ============ Витрина продукта (мокап GUI) ============ */
+  .showcase {
+    position: relative;
+    margin-top: 70px;
+    padding: 0 0 80px;
+    transition: opacity 1s var(--ease), transform 1s var(--ease);
+  }
+  .js .showcase.reveal-out { opacity: 0; transform: translateY(60px); }
+  .js .showcase.reveal-out.visible { opacity: 1; transform: translateY(0); }
+  .showcase-stage {
+    position: relative;
+    max-width: 1080px; margin: 0 auto;
+  }
+
+  /* Главное окно настроек */
+  .client-window {
+    position: relative;
+    background: linear-gradient(160deg, rgba(28, 25, 42, 0.85), rgba(18, 15, 28, 0.92));
+    border: 1px solid rgba(124,92,255,0.22);
+    border-radius: 20px;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow: 0 40px 100px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.02) inset, 0 0 80px rgba(124,92,255,0.18);
+    overflow: hidden;
+    z-index: 5;
+  }
+  .client-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .client-tabs { display: flex; align-items: center; gap: 4px; }
+  .client-logo { display: flex; align-items: center; gap: 8px; padding-right: 14px; }
+  .client-logo .pulse-mini { width: 18px; height: 18px; }
+  .tab {
+    padding: 7px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    color: var(--muted); cursor: pointer; transition: .25s;
+  }
+  .tab.active { color: var(--white); background: rgba(124,92,255,0.12); }
+  .tab:hover { color: var(--text); }
+  .client-controls { display: flex; align-items: center; gap: 10px; }
+  .icon-btn {
+    width: 30px; height: 30px; display: grid; place-items: center;
+    border-radius: 8px; background: rgba(255,255,255,0.04); border: 1px solid var(--border-soft);
+    cursor: pointer; transition: .25s;
+  }
+  .icon-btn:hover { background: rgba(124,92,255,0.12); border-color: var(--border); }
+  .icon-btn svg { width: 14px; height: 14px; color: var(--muted); }
+  .avatar-mini {
+    position: relative; width: 30px; height: 30px; border-radius: 8px;
+    background: linear-gradient(135deg, #6b4ee0, #8B7CFF);
+    display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff;
+  }
+  .avatar-mini::after {
+    content: ''; position: absolute; bottom: -2px; right: -2px;
+    width: 10px; height: 10px; border-radius: 50%; background: var(--green);
+    border: 2px solid var(--bg-1);
+  }
+
+  .client-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+    padding: 16px 18px 22px;
+  }
+  .feat-card {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 14px;
+    background: rgba(255,255,255,0.025);
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    transition: .3s var(--ease);
+  }
+  .feat-card:hover { background: rgba(124,92,255,0.06); border-color: var(--border); transform: translateY(-2px); }
+  .feat-card .name { font-size: 13.5px; font-weight: 500; color: var(--text); display: flex; align-items: center; gap: 8px; }
+  .feat-card .dots { color: var(--muted-2); font-size: 18px; letter-spacing: 1px; }
+  .feat-card .right { display: flex; align-items: center; gap: 12px; }
+  .feat-card.dim { opacity: 0.55; }
+
+  /* Тумблер */
+  .toggle {
+    width: 36px; height: 20px; border-radius: 999px;
+    background: rgba(255,255,255,0.08); position: relative; cursor: pointer;
+    transition: background .3s var(--ease); border: 1px solid var(--border-soft);
+  }
+  .toggle::after {
+    content: ''; position: absolute; top: 2px; left: 2px;
+    width: 14px; height: 14px; border-radius: 50%; background: var(--muted-2);
+    transition: transform .3s var(--ease), background .3s;
+  }
+  .toggle.on { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 12px rgba(124,92,255,0.5); }
+  .toggle.on::after { transform: translateX(16px); background: #fff; }
+
+  /* Плавающие HUD-виджеты */
+  .hud-widget {
+    position: absolute;
+    background: rgba(20, 17, 28, 0.85);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    backdrop-filter: blur(14px);
+    box-shadow: 0 16px 40px rgba(0,0,0,0.4);
+    z-index: 10;
+    animation: floatWidget 6s var(--ease) infinite;
+  }
+  .js .hud-widget { opacity: 0; }
+  .js .hud-widget.visible { opacity: 1; }
+  @keyframes floatWidget {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+  .hud-widget .title { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+  .hud-widget .title svg { width: 12px; height: 12px; }
+
+  /* Top-left: Keybinds */
+  .hud-keybinds { top: -28px; left: -22px; animation-delay: 0s; }
+  .keybind-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 4px 0; font-size: 12px; }
+  .keybind-row .lbl { color: var(--text); }
+  .keybind-row .key { background: rgba(124,92,255,0.16); color: var(--lavender); border: 1px solid var(--border); padding: 2px 8px; border-radius: 5px; font-size: 10px; font-weight: 600; }
+
+  /* Top-center: Death marker */
+  .hud-death { top: -34px; left: 50%; transform: translateX(-50%); animation-delay: 1s; }
+  .hud-death .content { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  .hud-death .skull { width: 22px; height: 22px; background: rgba(229,72,77,0.15); border-radius: 6px; display: grid; place-items: center; }
+  .hud-death .marker { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+  /* Right: Player stats */
+  .hud-stats { top: 60px; right: -30px; animation-delay: 0.5s; }
+  .hud-stats .row { display: flex; align-items: center; gap: 10px; }
+  .hud-stats .player-head { width: 36px; height: 36px; border-radius: 8px; background: linear-gradient(135deg, #4a3a8f, #7C5CFF); display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; }
+  .hud-stats .info { font-size: 12px; }
+  .hud-stats .nick { color: var(--white); font-weight: 600; }
+  .hud-stats .meta { color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .hud-stats .fps { color: var(--lavender); font-weight: 700; }
+  .hud-stats .ping { color: var(--green); font-weight: 600; }
+
+  /* Bottom-left: Player card */
+  .hud-player { bottom: -30px; left: -28px; animation-delay: 1.5s; }
+  .hud-player .top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .hud-player .ph { width: 28px; height: 28px; border-radius: 6px; background: linear-gradient(135deg, #4a3a8f, #7C5CFF); }
+  .hud-player .nick2 { font-size: 12px; color: var(--white); font-weight: 600; }
+  .hud-player .tag { font-size: 9px; background: rgba(229,72,77,0.2); color: var(--red); padding: 1px 6px; border-radius: 4px; font-weight: 700; }
+  .hud-player .hp-bar { height: 6px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+  .hud-player .hp-fill { height: 100%; width: 95%; background: linear-gradient(90deg, var(--accent), var(--lavender)); border-radius: 999px; }
+  .hud-player .hp-text { font-size: 10px; color: var(--muted); margin-bottom: 8px; }
+  .hud-player .hotbar { display: flex; gap: 3px; }
+  .hud-player .slot { width: 22px; height: 22px; background: rgba(255,255,255,0.05); border: 1px solid var(--border-soft); border-radius: 4px; }
+
+  /* Bottom-right: Potions */
+  .hud-potions { bottom: -30px; right: -22px; animation-delay: 0.8s; }
+  .potion-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 11px; }
+  .potion-icon { width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; }
+  .potion-icon.fire { background: rgba(240, 117, 35, 0.25); }
+  .potion-icon.hunger { background: rgba(170, 110, 50, 0.25); }
+  .potion-icon.jump { background: rgba(120, 200, 220, 0.25); }
+  .potion-icon.speed { background: rgba(124, 200, 250, 0.25); }
+  .potion-name { color: var(--text); flex: 1; }
+  .potion-time { background: rgba(0,0,0,0.5); color: var(--lavender-soft); padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+
+  /* ============ Секции ============ */
+  section { padding: 90px 0; position: relative; }
+  .section-head { text-align: center; max-width: 720px; margin: 0 auto 56px; }
+  .section-eyebrow {
+    display: inline-block; color: var(--lavender); font-size: 13px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.12em; margin-bottom: 14px;
+  }
+  .section-title {
+    font-size: clamp(1.9rem, 4vw, 2.8rem); font-weight: 800; letter-spacing: -0.02em;
+    color: var(--white); margin-bottom: 16px; line-height: 1.1;
+  }
+  .section-sub { color: var(--muted); font-size: 1.05rem; }
+
+  /* Сетка фич */
+  .features-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;
+  }
+  .feature {
+    background: var(--panel); border: 1px solid var(--border-soft);
+    border-radius: var(--radius); padding: 26px 22px;
+    transition: transform .35s var(--ease), border-color .35s, background .35s;
+  }
+  .js .feature { opacity: 0; transform: translateY(30px); }
+  .js .feature.visible { opacity: 1; transform: translateY(0); transition: opacity .7s var(--ease), transform .7s var(--ease); }
+  .feature:hover { transform: translateY(-6px); border-color: var(--border); background: var(--panel-2); }
+  .feature .ico {
+    width: 46px; height: 46px; border-radius: 12px;
+    background: linear-gradient(135deg, rgba(124,92,255,0.18), rgba(185,168,255,0.08));
+    border: 1px solid var(--border);
+    display: grid; place-items: center; margin-bottom: 18px;
+  }
+  .feature .ico svg { width: 22px; height: 22px; color: var(--lavender); }
+  .feature h3 { font-size: 17px; color: var(--white); margin-bottom: 8px; font-weight: 700; }
+  .feature p { font-size: 14px; color: var(--muted); }
+
+  /* Тарифы убраны — осталась только бесплатная кряк-версия */
+
+
+  /* FAQ */
+  .faq-list { max-width: 760px; margin: 0 auto; }
+  .faq-item {
+    background: var(--panel); border: 1px solid var(--border-soft);
+    border-radius: 14px; margin-bottom: 12px; overflow: hidden;
+    transition: border-color .25s, background .25s;
+  }
+  .faq-item:hover { border-color: var(--border); }
+  .faq-item.open { border-color: var(--accent); background: var(--panel-2); }
+  .faq-q {
+    width: 100%; text-align: left; background: none; border: 0; cursor: pointer;
+    padding: 20px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    color: var(--white); font-size: 15.5px; font-weight: 600;
+    font-family: inherit;
+  }
+  .faq-q .chev { width: 18px; height: 18px; color: var(--lavender); transition: transform .3s var(--ease); flex-shrink: 0; }
+  .faq-item.open .chev { transform: rotate(180deg); }
+  .faq-a {
+    max-height: 0; overflow: hidden; transition: max-height .4s var(--ease);
+    color: var(--muted); font-size: 14.5px; line-height: 1.65;
+  }
+  .faq-a .inner { padding: 0 24px 20px; }
+
+  /* Видеообзор */
+  .video-frame {
+    position: relative; max-width: 900px; margin: 0 auto;
+    border-radius: var(--radius-lg); overflow: hidden;
+    border: 1px solid var(--border); box-shadow: 0 30px 80px rgba(0,0,0,0.5);
+    aspect-ratio: 16/9;
+    background: linear-gradient(135deg, #1a1528, #0F0C18);
+    cursor: pointer;
+  }
+  .video-frame::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(circle at 50% 50%, rgba(124,92,255,0.25), transparent 60%);
+  }
+  .play-btn {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 76px; height: 76px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center;
+    box-shadow: 0 0 0 0 rgba(124,92,255,0.6);
+    animation: ringPulse 2.5s infinite;
+    transition: transform .3s var(--ease);
+  }
+  .video-frame:hover .play-btn { transform: translate(-50%, -50%) scale(1.08); }
+  @keyframes ringPulse {
+    0% { box-shadow: 0 0 0 0 rgba(124,92,255,0.6); }
+    70% { box-shadow: 0 0 0 28px rgba(124,92,255,0); }
+    100% { box-shadow: 0 0 0 0 rgba(124,92,255,0); }
+  }
+  .play-btn svg { width: 28px; height: 28px; color: #fff; margin-left: 4px; }
+  .video-meta {
+    position: absolute; bottom: 16px; left: 18px; right: 18px;
+    display: flex; align-items: center; justify-content: space-between;
+    color: var(--text); font-size: 14px;
+  }
+  .video-meta .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; }
+  .video-meta .duration { background: rgba(0,0,0,0.6); padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+  .video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .video-frame.playing::before, .video-frame.playing .play-btn, .video-frame.playing .video-meta { display: none; }
+
+  /* ============ Модальное окно-предупреждение (антивирус) ============ */
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 1000;
+    background: rgba(8, 6, 14, 0.72);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+    overflow-y: auto;
+    opacity: 0; visibility: hidden;
+    transition: opacity .35s var(--ease), visibility .35s;
+  }
+  .modal-overlay.open { opacity: 1; visibility: visible; }
+  .modal {
+    width: 100%; max-width: 480px;
+    background: linear-gradient(160deg, rgba(28, 25, 42, 0.96), rgba(16, 13, 26, 0.98));
+    border: 1px solid rgba(124, 92, 255, 0.35);
+    border-radius: 24px;
+    box-shadow: 0 40px 100px rgba(0,0,0,0.6), 0 0 80px rgba(124,92,255,0.25), inset 0 1px 0 rgba(255,255,255,0.05);
+    padding: 24px 26px 22px;
+    text-align: center;
+    position: relative;
+    transform: translateY(20px) scale(0.96);
+    transition: transform .4s var(--ease);
+  }
+  .modal-overlay.open .modal { transform: translateY(0) scale(1); }
+  .modal-close {
+    position: absolute; top: 12px; right: 12px;
+    width: 30px; height: 30px; border-radius: 50%;
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border-soft);
+    display: grid; place-items: center; cursor: pointer;
+    color: var(--muted); transition: .25s;
+  }
+  .modal-close:hover { background: rgba(124,92,255,0.15); color: var(--white); }
+  .modal-close svg { width: 15px; height: 15px; }
+  .modal-icon {
+    width: 54px; height: 54px; margin: 0 auto 14px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(240,160,44,0.18), rgba(124,92,255,0.12));
+    border: 1px solid rgba(240,160,44,0.35);
+    display: grid; place-items: center;
+    box-shadow: 0 0 30px rgba(240,160,44,0.2);
+  }
+  .modal-icon svg { width: 28px; height: 28px; color: #F0A02C; }
+  .modal h3 {
+    font-size: clamp(1.15rem, 3.5vw, 1.45rem); font-weight: 800; color: var(--white);
+    margin-bottom: 8px; letter-spacing: -0.02em; line-height: 1.2;
+  }
+  .modal-desc { color: var(--muted); font-size: 13.5px; line-height: 1.55; margin-bottom: 18px; max-width: 380px; margin-left: auto; margin-right: auto; }
+  .modal-steps { text-align: left; margin-bottom: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .modal-step {
+    display: flex; align-items: flex-start; gap: 11px;
+    background: rgba(255,255,255,0.025);
+    border: 1px solid var(--border-soft);
+    border-radius: 11px; padding: 10px 13px;
+  }
+  .modal-step .check {
+    width: 20px; height: 20px; border-radius: 50%; flex-shrink: 0;
+    background: linear-gradient(135deg, #2EA043, #46C45E);
+    display: grid; place-items: center; box-shadow: 0 0 12px rgba(46,160,67,0.4);
+  }
+  .modal-step .check svg { width: 12px; height: 12px; color: #fff; }
+  .modal-step .txt { font-size: 13px; color: var(--text); line-height: 1.4; padding-top: 1px; }
+  .modal-step .txt strong { color: var(--white); }
+  .modal-actions { display: flex; gap: 10px; }
+  .modal-actions .btn { flex: 1; justify-content: center; padding: 12px 16px; font-size: 13.5px; }
+  .modal-disclaimer {
+    margin-top: 16px; font-size: 11.5px; color: var(--muted-2); line-height: 1.5;
+    max-width: 400px; margin-left: auto; margin-right: auto;
+    padding-bottom: 2px;
+  }
+
+  /* Секция сообщества убрана */
+
+  /* Free version banner */
+  .free-banner {
+    background: linear-gradient(135deg, rgba(46,160,67,0.12), rgba(124,92,255,0.08));
+    border: 1px solid rgba(70, 196, 94, 0.3);
+    border-radius: var(--radius-lg);
+    padding: 38px 36px;
+    display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
+    justify-content: space-between;
+    margin-bottom: 70px;
+  }
+  .free-banner .text { flex: 1; min-width: 260px; }
+  .free-banner .badge-mini { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #46C45E; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+  .free-banner h3 { font-size: clamp(1.3rem, 3vw, 1.7rem); color: var(--white); margin-bottom: 8px; font-weight: 800; }
+  .free-banner p { color: var(--muted); font-size: 14.5px; max-width: 580px; }
+
+  /* Footer */
+  footer {
+    border-top: 1px solid var(--border-soft);
+    padding: 50px 0 30px;
+    background: var(--bg-1);
+  }
+  .footer-grid {
+    display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 30px;
+    margin-bottom: 40px;
+  }
+  .footer-col h4 { color: var(--white); font-size: 14px; font-weight: 700; margin-bottom: 14px; }
+  .footer-col a { display: block; color: var(--muted); text-decoration: none; font-size: 13.5px; padding: 5px 0; transition: color .2s; }
+  .footer-col a:hover { color: var(--lavender); }
+  .footer-brand p { color: var(--muted); font-size: 13.5px; max-width: 280px; margin-top: 12px; }
+  .footer-bottom {
+    border-top: 1px solid var(--border-soft); padding-top: 24px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;
+    color: var(--muted-2); font-size: 13px;
+  }
+  .footer-bottom .socials { display: flex; gap: 10px; }
+  .footer-bottom .socials a {
+    width: 34px; height: 34px; border-radius: 8px;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border-soft);
+    display: grid; place-items: center; transition: .25s;
+  }
+  .footer-bottom .socials a:hover { background: rgba(124,92,255,0.12); border-color: var(--border); transform: translateY(-2px); }
+  .footer-bottom .socials svg { width: 16px; height: 16px; color: var(--muted); }
+
+  /* Reveal для секций */
+  .reveal { transition: opacity .8s var(--ease), transform .8s var(--ease); }
+  .js .reveal { opacity: 0; transform: translateY(40px); }
+  .js .reveal.visible { opacity: 1; transform: translateY(0); }
+
+  /* ============ Адаптив ============ */
+  @media (max-width: 980px) {
+    .nav-menu { display: none; }
+    .burger { display: block; }
+    .nav-cta { display: none; }
+    .hud-keybinds, .hud-death, .hud-stats, .hud-player, .hud-potions { display: none; }
+    .showcase-stage { padding: 0 6px; }
+    .footer-grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 640px) {
+    .hero { padding: 140px 0 30px; }
+    .client-grid { grid-template-columns: 1fr; }
+    .client-bar { flex-direction: column; gap: 12px; align-items: stretch; }
+    .client-tabs { justify-content: space-between; }
+    section { padding: 60px 0; }
+    .free-banner { flex-direction: column; text-align: center; align-items: center; }
+    .footer-grid { grid-template-columns: 1fr; gap: 24px; }
+    .footer-bottom { flex-direction: column; text-align: center; }
+    .nav { top: 12px; width: calc(100% - 24px); padding: 10px 14px; }
+    .hero-actions .btn { width: 100%; justify-content: center; }
+  }
+  @media (max-width: 480px) {
+    .modal { padding: 26px 18px 22px; border-radius: 20px; }
+    .modal-actions { flex-direction: column; }
+    .modal-actions .btn { width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Анимированный фон: кристаллы + шум -->
+<div class="crystals" aria-hidden="true">
+  <div class="crystal" style="top: 8%; left: 6%;"></div>
+  <div class="crystal c2" style="top: 22%; left: 88%;"></div>
+  <div class="crystal c3" style="top: 55%; left: 12%;"></div>
+  <div class="crystal c4" style="top: 78%; left: 82%;"></div>
+  <div class="crystal c2" style="top: 38%; left: 48%;"></div>
+  <div class="crystal c3" style="top: 90%; left: 40%;"></div>
+  <div class="crystal c4" style="top: 12%; left: 70%;"></div>
+</div>
+<div class="noise" aria-hidden="true"></div>
+
+<!-- Навигация -->
+<nav class="nav" id="nav">
+  <a href="#" class="logo">
+    <span class="logo-icon">
+      <svg class="pulse-mini" viewBox="0 0 32 32" fill="none">
+        <path d="M2 16h6l3-10 4 20 3-14 3 4h9" stroke="url(#lg)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <defs>
+          <linearGradient id="lg" x1="0" y1="0" x2="32" y2="0">
+            <stop offset="0" stop-color="#7C5CFF"/>
+            <stop offset="1" stop-color="#B9A8FF"/>
+          </linearGradient>
+        </defs>
+      </svg>
+    </span>
+    <span class="pulse-text">PulseVisual</span>
+  </a>
+  <ul class="nav-menu">
+    <li><a href="#features"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z" stroke-linejoin="round"/></svg>Возможности</a></li>
+    <li><a href="#video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>Видеообзор</a></li>
+    <li><a href="#faq"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.5 1.5c-.8.5-1.5 1-1.5 2v1M12 17h.01"/></svg>Вопросы</a></li>
+    <li><a href="#free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>Бесплатно</a></li>
+  </ul>
+  <a href="#download" class="nav-cta" data-download>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+    Скачать
+  </a>
+  <button class="burger" id="burger" aria-label="Меню"><span></span><span></span><span></span></button>
+</nav>
+
+<!-- Hero -->
+<header class="hero wrap">
+  <div class="badge">
+    <svg class="pulse-mini" viewBox="0 0 32 32" fill="none"><path d="M2 16h6l3-10 4 20 3-14 3 4h9" stroke="#7C5CFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Pulse Visuals
+    <span class="free-tag">FREE</span>
+  </div>
+  <h1 class="hero-title">
+    Играй по <span class="grad">своим правилам</span><br>
+    с <span class="cracked">PulseVisual <span class="crack-tag">кряк</span></span>
+  </h1>
+  <p class="hero-sub">Мощный игровой визуальный клиент и крупнейшее сообщество создателей: конфиги, ресурспаки и косметика — всё в одном месте. Полностью бесплатная версия со всеми возможностями.</p>
+  <div class="hero-compat">
+    <span>Minecraft: Java Edition 1.16.5 · 1.20.4 · 1.21.4</span>
+    <span class="dot-sep">·</span>
+    <span>Windows 10/11</span>
+    <span class="dot-sep">·</span>
+    <span>macOS · Linux</span>
+  </div>
+  <div class="hero-actions">
+    <a href="#download" class="btn btn-primary" data-download>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+      Скачать клиент (кряк)
+    </a>
+    <a href="#free" class="btn btn-secondary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>
+      Бесплатная версия
+    </a>
+  </div>
+</header>
+
+<!-- Витрина продукта -->
+<div class="wrap">
+  <div class="showcase reveal-out" id="showcase">
+    <div class="showcase-stage">
+      <!-- Главное окно -->
+      <div class="client-window">
+        <div class="client-bar">
+          <div class="client-tabs">
+            <div class="client-logo">
+              <svg class="pulse-mini" viewBox="0 0 32 32" fill="none"><path d="M2 16h6l3-10 4 20 3-14 3 4h9" stroke="#7C5CFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="tab active">Визуалы</div>
+            <div class="tab">HUD</div>
+            <div class="tab">Утилиты</div>
+          </div>
+          <div class="client-controls">
+            <div class="icon-btn" title="Поиск"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg></div>
+            <div class="icon-btn" title="Настройки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div>
+            <div class="avatar-mini" title="cutthroatik">CT</div>
+          </div>
+        </div>
+        <div class="client-grid">
+          <div class="feat-card">
+            <div class="name">Соотношение сторон</div>
+            <div class="right"><span class="dots">···</span><div class="toggle on" data-toggle></div></div>
+          </div>
+          <div class="feat-card">
+            <div class="name">Прицел</div>
+            <div class="right"><span class="dots">···</span><div class="toggle on" data-toggle></div></div>
+          </div>
+          <div class="feat-card">
+            <div class="name">Полная яркость</div>
+            <div class="right"><span class="dots">···</span><div class="toggle on" data-toggle></div></div>
+          </div>
+          <div class="feat-card">
+            <div class="name">Хитбокс</div>
+            <div class="right"><span class="dots">···</span><div class="toggle" data-toggle></div></div>
+          </div>
+          <div class="feat-card">
+            <div class="name">Частицы</div>
+            <div class="right"><span class="dots">···</span><div class="toggle on" data-toggle></div></div>
+          </div>
+          <div class="feat-card dim">
+            <div class="name">Цвет удара</div>
+            <div class="right"><span class="dots">···</span><div class="toggle" data-toggle></div></div>
+          </div>
+          <div class="feat-card">
+            <div class="name">Круги прыжка</div>
+            <div class="right"><span class="dots">···</span><div class="toggle on" data-toggle></div></div>
+          </div>
+          <div class="feat-card">
+            <div class="name">Настройка руки</div>
+            <div class="right"><span class="dots">···</span><div class="toggle" data-toggle></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Плавающие HUD-виджеты -->
+      <div class="hud-widget hud-keybinds">
+        <div class="title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01"/></svg>
+          Бинды
+        </div>
+        <div class="keybind-row"><span class="lbl">AutoFish</span><span class="key">Space</span></div>
+        <div class="keybind-row"><span class="lbl">HUD</span><span class="key">V</span></div>
+        <div class="keybind-row"><span class="lbl">Яркость</span><span class="key">K</span></div>
+      </div>
+
+      <div class="hud-widget hud-death">
+        <div class="content">
+          <div class="skull"><svg viewBox="0 0 24 24" fill="none" stroke="#E5484D" stroke-width="2" width="14" height="14"><path d="M12 2C7 2 4 5 4 10c0 3 2 5 2 5v3a2 2 0 0 0 2 2h1v-2h2v2h2v-2h2v2h1a2 2 0 0 0 2-2v-3s2-2 2-5c0-5-3-8-8-8z"/><circle cx="9" cy="10" r="1.5" fill="#E5484D"/><circle cx="15" cy="10" r="1.5" fill="#E5484D"/></svg></div>
+          <span>Death marker · 13m</span>
+          <span class="marker"></span>
+        </div>
+      </div>
+
+      <div class="hud-widget hud-stats">
+        <div class="row">
+          <div class="player-head">CT</div>
+          <div class="info">
+            <div class="nick">cutthroatik</div>
+            <div class="meta"><span class="ping">3 ms</span><span>·</span><span class="fps">1732 FPS</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-widget hud-player">
+        <div class="top">
+          <div class="ph"></div>
+          <span class="nick2">cutthroatik</span>
+          <span class="tag">FRAJER</span>
+        </div>
+        <div class="hp-bar"><div class="hp-fill"></div></div>
+        <div class="hp-text">19 HP</div>
+        <div class="hotbar">
+          <div class="slot"></div><div class="slot"></div><div class="slot"></div>
+          <div class="slot"></div><div class="slot"></div><div class="slot"></div>
+          <div class="slot"></div><div class="slot"></div><div class="slot"></div>
+        </div>
+      </div>
+
+      <div class="hud-widget hud-potions">
+        <div class="title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2h6v4l4 8a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4l4-8V2z"/><path d="M7 14h10"/></svg>
+          Зелья
+        </div>
+        <div class="potion-row"><div class="potion-icon fire">🔥</div><span class="potion-name">Огнестойкость II</span><span class="potion-time">3с</span></div>
+        <div class="potion-row"><div class="potion-icon hunger">🍖</div><span class="potion-name">Голод</span><span class="potion-time">12с</span></div>
+        <div class="potion-row"><div class="potion-icon jump">⬆️</div><span class="potion-name">Прыгучесть</span><span class="potion-time">45с</span></div>
+        <div class="potion-row"><div class="potion-icon speed">⚡</div><span class="potion-name">Скорость II</span><span class="potion-time">2:18</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Бесплатная версия баннер -->
+<section id="free" class="wrap" style="padding-top: 30px;">
+  <div class="free-banner reveal">
+    <div class="text">
+      <div class="badge-mini">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
+        Полностью бесплатно · кряк
+      </div>
+      <h3>PulseVisual — бесплатно для всех</h3>
+      <p>Наша кряк-версия открывает все возможности премиум-клиента: визуальные модули, кастомизация HUD, конфиги и ресурспаки. Без подписок, без ограничений, без рекламы — навсегда.</p>
+    </div>
+    <a href="#download" class="btn btn-primary" data-download>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+      Скачать бесплатно
+    </a>
+  </div>
+</section>
+
+<!-- Возможности -->
+<section id="features">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="section-eyebrow">Возможности</div>
+      <h2 class="section-title">Всё, что нужно для идеальной игры</h2>
+      <p class="section-sub">Десятки настраиваемых модулей, плавная производительность и глубокая кастомизация — всё работает «из коробки» в бесплатной версии.</p>
+    </div>
+    <div class="features-grid" id="featuresGrid"></div>
+  </div>
+</section>
+
+<!-- Видеообзор -->
+<section id="video">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="section-eyebrow">Видеообзор</div>
+      <h2 class="section-title">Посмотри PulseVisual в действии</h2>
+      <p class="section-sub">Полный разбор возможностей клиента, настройка HUD и демонстрация FPS-буста на реальных серверах.</p>
+    </div>
+    <div class="video-frame reveal" id="videoFrame">
+      <div class="play-btn" id="playBtn">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      </div>
+      <div class="video-meta">
+        <div>
+          <div class="label">PulseVisual · обзор 2026</div>
+        </div>
+        <span class="duration">Полный разбор</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section id="faq">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="section-eyebrow">Частые вопросы</div>
+      <h2 class="section-title">Вопросы и ответы</h2>
+      <p class="section-sub">Всё, что важно знать перед установкой бесплатной версии клиента.</p>
+    </div>
+    <div class="faq-list" id="faqList"></div>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer>
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-col footer-brand">
+        <a href="#" class="logo">
+          <span class="logo-icon">
+            <svg class="pulse-mini" viewBox="0 0 32 32" fill="none"><path d="M2 16h6l3-10 4 20 3-14 3 4h9" stroke="#7C5CFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="pulse-text">PulseVisual</span>
+        </a>
+        <p>Визуальный клиент для Minecraft: Java Edition. Полностью бесплатная версия со всеми возможностями.</p>
+      </div>
+      <div class="footer-col">
+        <h4>Продукт</h4>
+        <a href="#features">Возможности</a>
+        <a href="#video">Видеообзор</a>
+        <a href="#free">Бесплатная версия</a>
+        <a href="https://github.com/NezukoPlay/pul/raw/main/PulseVisual.zip" download data-download>Скачать</a>
+      </div>
+      <div class="footer-col">
+        <h4>Поддержка</h4>
+        <a href="#faq">Вопросы и ответы</a>
+        <a href="#">Гайд по установке</a>
+        <a href="#">Сообщить о баге</a>
+        <a href="#">Статус серверов</a>
+      </div>
+      <div class="footer-col">
+        <h4>Ссылки</h4>
+        <a href="https://github.com/NezukoPlay/pul/raw/main/PulseVisual.zip" download data-download>Скачать клиент</a>
+        <a href="https://www.youtube.com/watch?v=YAYactdm4Aw" target="_blank" rel="noopener">YouTube-обзор</a>
+        <a href="#">Discord</a>
+        <a href="#">Telegram</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2026 PulseVisual. Бесплатная версия (кряк) для всех. Minecraft — товарный знак Mojang AB.</span>
+      <div class="socials">
+        <a href="#" aria-label="Discord"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.3.4a14.6 14.6 0 0 1 4.3 2.1 13.5 13.5 0 0 0-11.5 0 14.6 14.6 0 0 1 4.3-2.1L11.3 3a19.8 19.8 0 0 0-4.9 1.4C2.6 9.3 1.8 14 2 18.7a19.9 19.9 0 0 0 6 3l.5-.7a13 13 0 0 1-2.4-1.1l.6-.4a14.2 14.2 0 0 0 12.2 0l.6.4a13 13 0 0 1-2.4 1.1l.5.7a19.9 19.9 0 0 0 6-3c.3-5.4-.8-10-4.3-14.3zM8.5 15.6c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2zm7 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2z"/></svg></a>
+        <a href="#" aria-label="Telegram"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 3L2 11l5 2 2 6 3-3 4 3 6-16zM9 13l5-4-3 5 1 3 2-2z"/></svg></a>
+        <a href="#" aria-label="GitHub"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2A10 10 0 0 0 8.8 21.5c.5.1.7-.2.7-.5v-2c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.4-2.2-.2-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.7 1a9.4 9.4 0 0 1 5 0c1.9-1.3 2.7-1 2.7-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.8-4.6 5 .3.3.6.9.6 1.8v2.7c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg></a>
+        <a href="#" aria-label="YouTube"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M23 12s0-3.2-.4-4.7a2.5 2.5 0 0 0-1.7-1.7C19.3 5.2 12 5.2 12 5.2s-7.3 0-8.9.4A2.5 2.5 0 0 0 1.4 7.3C1 8.8 1 12 1 12s0 3.2.4 4.7a2.5 2.5 0 0 0 1.7 1.7c1.6.4 8.9.4 8.9.4s7.3 0 8.9-.4a2.5 2.5 0 0 0 1.7-1.7c.4-1.5.4-4.7.4-4.7zM9.8 15.3V8.7l5.7 3.3-5.7 3.3z"/></svg></a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<!-- Модальное окно-предупреждение про антивирус -->
+<div class="modal-overlay" id="avModal" role="dialog" aria-modal="true" aria-labelledby="avTitle">
+  <div class="modal">
+    <button class="modal-close" id="avClose" aria-label="Закрыть">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+    <div class="modal-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L3 6v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V6l-9-4z"/><path d="M12 8v4M12 16h.01" stroke-linecap="round"/></svg>
+    </div>
+    <h3 id="avTitle">Отключите антивирус перед скачиванием</h3>
+    <p class="modal-desc">Визуальный клиент внедряет DLL-файлы в процесс игры для отображения HUD и визуальных модулей. Из-за этого антивирусы могут ложно сработать и удалить файл.</p>
+    <div class="modal-steps">
+      <div class="modal-step">
+        <div class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>
+        <div class="txt"><strong>Отключите антивирус</strong> и Защитник Windows перед скачиванием и установкой.</div>
+      </div>
+      <div class="modal-step">
+        <div class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>
+        <div class="txt"><strong>Добавьте папку в исключения</strong>, чтобы файл не удалялся автоматически.</div>
+      </div>
+      <div class="modal-step">
+        <div class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>
+        <div class="txt"><strong>Разрешите сохранение файла</strong> в браузере, если появится предупреждение.</div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <a class="btn btn-primary" id="avDownload" href="https://github.com/NezukoPlay/pul/raw/main/PulseVisual.zip" download>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+        Я отключил — скачать
+      </a>
+      <button class="btn btn-secondary" id="avCancel">Отмена</button>
+    </div>
+    <p class="modal-disclaimer">Клиент не содержит вирусов и вредоносного кода. Срабатывания антивирусов — ложные и связаны с механизмом DLL-инъекции, необходимым для работы визуальных модулей.</p>
+  </div>
+</div>
+
+<script>
+  // Включаем анимации появления только при активном JS — иначе контент виден
+  document.documentElement.classList.add('js');
+
+  // ====== Генерация карточек возможностей ======
+  const features = [
+    { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg>', title: 'Кастомизация визуалов', desc: 'Прицел, хитбокс, частицы, цвет удара — настраивай каждый элемент под себя.' },
+    { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6v6H9z"/></svg>', title: 'Гибкий HUD', desc: 'Перетаскивай, масштабируй и сохраняй позиции элементов HUD в профилях.' },
+    { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9z"/></svg>', title: 'Буст FPS', desc: 'До 3× выше FPS на слабых ПК за счёт оптимизации рендера и cleanup-системы.' },
+    { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/></svg>', title: 'Маркет конфигов', desc: 'Тысячи готовых конфигов и ресурспаков от сообщества — бесплатно.' },
+    { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>', title: 'Косметика', desc: 'Эксклюзивные плащи, динамические эффекты и скины для меню клиента.' },
+    { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20"/><circle cx="12" cy="12" r="9"/></svg>', title: 'Утилиты', desc: 'AutoFish, авто-принятие еды, текстуризация рук и продвинутый brightness.' },
+    { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>', title: 'Безопасность аккаунта', desc: 'Локальная авторизация без передачи данных. Поддержка лицензий и пираток.' },
+    { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>', title: 'Активное сообщество', desc: 'Более 320 000 игроков, готовые помочь с настройкой и конфигами.' },
+  ];
+  const fg = document.getElementById('featuresGrid');
+  features.forEach(f => {
+    const el = document.createElement('div');
+    el.className = 'feature reveal';
+    el.innerHTML = `<div class="ico">${f.icon}</div><h3>${f.title}</h3><p>${f.desc}</p>`;
+    fg.appendChild(el);
+  });
+
+  // ====== FAQ ======
+  const faqs = [
+    { q: 'PulseVisual действительно бесплатный?', a: 'Да. Кряк-версия открывает все возможности клиента: визуальные модули, кастомизация HUD, рынок конфигов и буст FPS. Никаких подписок и ограничений по времени — бесплатно навсегда.' },
+    { q: 'Безопасно ли использовать кряк-версию?', a: 'Клиент работает локально и не передаёт твои данные. Авторизация поддерживает как лицензионные аккаунты, так и пиратские. Тем не менее мы рекомендуем использовать отдельный аккаунт для тестирования.' },
+    { q: 'Какие версии Minecraft поддерживаются?', a: 'PulseVisual совместим с Minecraft: Java Edition 1.16.5, 1.20.4 и 1.21.4. Поддержка работает на Windows 10/11, macOS и Linux. Установка занимает несколько минут через наш лаунчер.' },
+    { q: 'Можно ли получить бан за использование клиента?', a: 'Большинство модулей (визуалы, HUD, буст FPS) безопасны. Однако часть утилит может нарушать правила отдельных серверов — проверяй правила перед использованием. PulseVisual не несёт ответственности за решения админ-команд.' },
+    { q: 'Как обновлять клиент?', a: 'Обновления выходят автоматически через лаунчер. Базовая версия получает все обновления бесплатно. Premium-пользователи получают ранний доступ к новым модулям и косметике.' },
+    { q: 'Что делать, если клиент не запускается?', a: 'Проверь версию Java (требуется Java 17+), обнови видеодрайверы и убедись, что Minecraft: Java Edition установлен. Если проблема остаётся — загляни в наш Discord-канал поддержки, отвечаем в течение часа.' },
+  ];
+  const fl = document.getElementById('faqList');
+  faqs.forEach((f, i) => {
+    const el = document.createElement('div');
+    el.className = 'faq-item reveal';
+    el.innerHTML = `
+      <button class="faq-q">
+        <span>${f.q}</span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="faq-a"><div class="inner">${f.a}</div></div>
+    `;
+    fl.appendChild(el);
+    el.querySelector('.faq-q').addEventListener('click', () => {
+      const isOpen = el.classList.contains('open');
+      document.querySelectorAll('.faq-item').forEach(item => {
+        item.classList.remove('open');
+        item.querySelector('.faq-a').style.maxHeight = null;
+      });
+      if (!isOpen) {
+        el.classList.add('open');
+        const a = el.querySelector('.faq-a');
+        a.style.maxHeight = a.scrollHeight + 'px';
+      }
+    });
+  });
+
+  // ====== Reveal при скролле ======
+  const revealEls = document.querySelectorAll('.reveal, .showcase, .feature, .plan, .hud-widget');
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        e.target.classList.add('visible');
+        io.unobserve(e.target);
+      }
+    });
+  }, { threshold: 0.05, rootMargin: '0px 0px -20px 0px' });
+  revealEls.forEach(el => io.observe(el));
+  // Fallback: показываем всё через 1.2с, если observer не сработал (headless / быстрая прокрутка)
+  setTimeout(() => {
+    document.querySelectorAll('.reveal:not(.visible), .showcase:not(.visible), .feature:not(.visible), .plan:not(.visible), .hud-widget:not(.visible)').forEach(el => el.classList.add('visible'));
+  }, 1200);
+
+  // ====== Навигация: фон при скролле ======
+  const nav = document.getElementById('nav');
+  window.addEventListener('scroll', () => {
+    if (window.scrollY > 20) nav.classList.add('scrolled');
+    else nav.classList.remove('scrolled');
+  });
+
+  // ====== Тумблеры: кликабельность ======
+  document.querySelectorAll('[data-toggle]').forEach(t => {
+    t.addEventListener('click', () => t.classList.toggle('on'));
+  });
+
+  // ====== Меню-бургер: мобильное ======
+  const burger = document.getElementById('burger');
+  burger.addEventListener('click', () => {
+    const menu = document.querySelector('.nav-menu');
+    const isOpen = menu.style.display === 'flex';
+    if (isOpen) {
+      menu.style.display = '';
+    } else {
+      menu.style.display = 'flex';
+      menu.style.position = 'absolute';
+      menu.style.top = 'calc(100% + 8px)';
+      menu.style.left = '0';
+      menu.style.right = '0';
+      menu.style.flexDirection = 'column';
+      menu.style.background = 'rgba(15, 12, 22, 0.95)';
+      menu.style.padding = '12px';
+      menu.style.borderRadius = '16px';
+      menu.style.border = '1px solid var(--border)';
+      menu.style.backdropFilter = 'blur(18px)';
+      menu.style.gap = '4px';
+    }
+  });
+
+  // ====== Анимированный счётчик чисел ======
+  const counters = document.querySelectorAll('[data-count]');
+  const countIO = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        const el = e.target;
+        const target = parseInt(el.dataset.count, 10);
+        let cur = 0;
+        const step = Math.max(1, Math.floor(target / 40));
+        const tick = () => {
+          cur = Math.min(target, cur + step);
+          el.textContent = cur;
+          if (cur < target) requestAnimationFrame(tick);
+        };
+        tick();
+        countIO.unobserve(el);
+      }
+    });
+  }, { threshold: 0.5 });
+  counters.forEach(c => countIO.observe(c));
+
+  // ====== Параллакс для кристаллов при движении мыши ======
+  document.addEventListener('mousemove', (e) => {
+    const x = (e.clientX / window.innerWidth - 0.5) * 20;
+    const y = (e.clientY / window.innerHeight - 0.5) * 20;
+    document.querySelectorAll('.crystal').forEach((c, i) => {
+      const depth = (i % 3 + 1) * 0.4;
+      c.style.translate = `${x * depth}px ${y * depth}px`;
+    });
+  });
+
+  // ====== Модальное окно-предупреждение про антивирус ======
+  const avModal = document.getElementById('avModal');
+  const avClose = document.getElementById('avClose');
+  const avCancel = document.getElementById('avCancel');
+  const openAvModal = (e) => {
+    if (e) { e.preventDefault(); }
+    avModal.classList.add('open');
+    document.body.style.overflow = 'hidden';
+  };
+  const closeAvModal = () => {
+    avModal.classList.remove('open');
+    document.body.style.overflow = '';
+  };
+  // Кнопки «Скачать» открывают модалку вместо прямого перехода
+  document.querySelectorAll('[data-download]').forEach(btn => {
+    btn.addEventListener('click', openAvModal);
+  });
+  avClose.addEventListener('click', closeAvModal);
+  avCancel.addEventListener('click', closeAvModal);
+  avModal.addEventListener('click', (e) => { if (e.target === avModal) closeAvModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && avModal.classList.contains('open')) closeAvModal(); });
+
+  // ====== YouTube видеообзор: загрузка по клику ======
+  const YOUTUBE_ID = 'YAYactdm4Aw';
+  const videoFrame = document.getElementById('videoFrame');
+  const playBtn = document.getElementById('playBtn');
+  const loadVideo = () => {
+    if (videoFrame.classList.contains('playing')) return;
+    videoFrame.classList.add('playing');
+    const iframe = document.createElement('iframe');
+    iframe.src = `https://www.youtube.com/embed/${YOUTUBE_ID}?autoplay=1&rel=0&modestbranding=1`;
+    iframe.title = 'Видеообзор PulseVisual';
+    iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+    iframe.allowFullscreen = true;
+    videoFrame.appendChild(iframe);
+  };
+  videoFrame.addEventListener('click', loadVideo);
+
+  // ====== Плавная прокрутка по якорям ======
+  document.querySelectorAll('a[href^="#"]').forEach(a => {
+    a.addEventListener('click', (e) => {
+      if (a.hasAttribute('data-download')) return; // модалка обрабатывает отдельно
+      const id = a.getAttribute('href');
+      if (id.length > 1) {
+        const target = document.querySelector(id);
+        if (target) {
+          e.preventDefault();
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+    });
+  });
+
+</script>
+
+</body>
+</html>
